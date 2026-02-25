@@ -1,0 +1,56 @@
+name: Create EC2 Instance
+run-name: ${{ github.actor }} is creating an EC2 instance ${{ github.actor }}-${{ github.event.issue.number }} 🚀
+on:
+  issues:
+    types: [opened]
+# Need ID token write permission to use OIDC
+permissions:
+  id-token: write
+jobs:
+  run_job_with_aws:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@main # Or a specific version
+        with:
+          role-to-assume: arn:aws:iam::439289764345:role/github-actions-ec2-create
+          aws-region: ap-southeast-1
+      - name: Create Security Group
+        id: createsecuritygroup
+        run: |
+          group_id=$(aws ec2 create-security-group \
+            --group-name 'launch-wizard-${{ github.actor }}-${{ github.event.issue.number }}' \
+            --description 'launch-wizard-${{ github.actor }}-${{ github.event.issue.number }}' \
+            --tag-specifications '{"ResourceType":"security-group","Tags":[{"Key":"actor","Value":"${{ github.actor }}-${{ github.event.issue.number }}"}]}' \
+            --query 'GroupId' \
+            --output text)
+          echo "group_id=$group_id" >> $GITHUB_OUTPUT
+      - name: Authorize Security Group Ingress
+        run: |
+          aws ec2 authorize-security-group-ingress \
+            --group-id '${{ steps.createsecuritygroup.outputs.group_id }}' \
+            --ip-permissions '{"IpProtocol":"tcp","FromPort":22,"ToPort":22,"IpRanges":[{"CidrIp":"0.0.0.0/0"}]}'
+      - name: Create EC2 Instance
+        id: createec2instance
+        run: |
+          instance_id=$(aws ec2 run-instances \
+            --image-id 'ami-0ac0e4288aa341886' \
+            --instance-type 't3.micro' \
+            --network-interfaces '{"AssociatePublicIpAddress":true,"DeviceIndex":0,"Groups":["${{ steps.createsecuritygroup.outputs.group_id }}"]}' \
+            --credit-specification '{"CpuCredits":"unlimited"}' \
+            --tag-specifications '{"ResourceType":"instance","Tags":[{"Key":"actor","Value":"${{ github.actor }}-${{ github.event.issue.number }}"}]}' \
+            --metadata-options '{"HttpEndpoint":"enabled","HttpPutResponseHopLimit":2,"HttpTokens":"required"}' \
+            --private-dns-name-options '{"HostnameType":"ip-name","EnableResourceNameDnsARecord":true,"EnableResourceNameDnsAAAARecord":false}' \
+            --count '1' \
+            --query 'Instances[0].InstanceId' \
+            --output text)
+          echo "instance_id=$instance_id" >> $GITHUB_OUTPUT
+      - name: Sleep for 10 seconds to wait for Public IP Address to be assigned
+        run: sleep 10s
+      - name: Get Public IP Address
+        id: getpublicipaddress
+        run: |
+          public_ip_addr=$(aws ec2 describe-instances --instance-ids ${{ steps.createec2instance.outputs.instance_id }} --query 'Reservations[0].Instances[0].PublicIpAddress' --output text)
+          echo "public_ip_addr=$public_ip_addr" >> $GITHUB_OUTPUT
+      - name: Output Public IP Address
+        run: echo "${{ steps.getpublicipaddress.outputs.public_ip_addr }}"
