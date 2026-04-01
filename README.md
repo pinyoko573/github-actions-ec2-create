@@ -10,6 +10,10 @@ Both of these resources are tagged with the pair `actor:${{ github.actor }}-${{ 
 
 When an issue is closed, the Security Group and EC2 Instance are located and terminated by using the tag.
 
+[Issue example](https://github.com/pinyoko573/github-actions-ec2-create/issues/1)
+
+[Workflows](https://github.com/pinyoko573/github-actions-ec2-create/actions)
+
 ## Instructions
 1. [Configure AWS Credentials step 1 to 3](https://github.com/aws-actions/configure-aws-credentials?tab=readme-ov-file). For permission policy, attach `AmazonEC2FullAccess`
 2. Fork this repository, edit the Role ARN and AWS Region in the workflow files
